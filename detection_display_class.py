@@ -84,7 +84,7 @@ class PeopleManager:
             if old_track_id is not None:
                 self.track_to_person.pop((camera_index, old_track_id), None)
 
-            print(f"Track ID: {track_id} - matches: {person.identity_id} - (distance={best_distance:.3f})")
+            print(f"Track ID: {track_id} - matches: {person.identity_id} - (distance={best_distance:.3f}) - appearance")
             return person
 
         identity_id = self.next_identity_id
@@ -133,7 +133,7 @@ class PeopleManager:
 
             self.people.pop(person.identity_id, None)
 
-            print(f"Merged: Person {person.identity_id} - based on face"
+            print(f"Merged: Person {person.identity_id} - based on face "
                   f"into {candidate.identity_id} "
                   f"(name={name})")
 
@@ -227,7 +227,7 @@ class FaceDetector:
 
         return float(1 - np.dot(embedding1, embedding2) / denominator)
     
-    def find_best_match(self, detected_embedding, threshold=0.4):
+    def find_best_match(self, detected_embedding, threshold=0.25):
         best_name = None
         best_distance = float("inf")
 
@@ -524,7 +524,7 @@ class Detection:
                 face_keypoints = None
                 if result.keypoints is not None:
                     keypoints = result.keypoints.xy[:, [0, 1, 2, 3, 4, 5, 6, 11, 12]].cpu().numpy()
-                    face_keypoints = keypoints[:, :5].copy()
+                    face_keypoints = keypoints[:, :5]
 
                 for track in tracks:
                     x1, y1, x2, y2 = map(int, track[:4])
@@ -818,7 +818,7 @@ class StereoVision:
                 used_left = set()
                 used_right = set()
                 for match in distance_list:
-                    print(match["score"])
+                    # print(match["score"])
                     if match["score"] > threshold:
                         continue
 
@@ -858,16 +858,18 @@ class StereoVision:
             self.thread.join(timeout=2.0)
 
 class Display:
-    def __init__(self, last_frame_owner, camera_amount, people_manager=None):
+    def __init__(self, last_frame_owner, camera_amount, people_manager=None, win_name="Person Recognizer"):
         self.last_frame_owner = last_frame_owner
         self.people_manager = people_manager
         self.camera_amount = camera_amount
+        self.win_name = win_name
 
         self.frame_objs = []
         self.running = False
 
     def start(self):
         self.fill_frame_obs()
+        cv2.namedWindow(self.win_name)
         self.running = True
 
     def fill_frame_obs(self):
@@ -885,6 +887,10 @@ class Display:
         if person.verified:
             return 255, 0, 255  # Purple.
         return 0, 255, 0  # Green.
+
+    def custom(self, frame, camera_index):
+        # Customization hook for subclasses.
+        pass
 
     def display_loop(self):
         while self.running:
@@ -935,6 +941,7 @@ class Display:
 
                         label = f"{person.name} (Person {person.identity_id} - ID {person.track_ids[i]})"
                         cv2.putText(frame, label, (x1, max(y1 - 10, 25)), cv2.FONT_HERSHEY_SIMPLEX, 0.7, color, 2)
+                self.custom(frame, camera_index)
                 frame = cv2.resize(frame, (640, 360))
 
                 fps_text = f"{camera_index} - FPS: {self.frame_objs[i]['fps']:.1f}"
@@ -946,7 +953,7 @@ class Display:
                 frame_list.append(frame)
 
             combined = cv2.hconcat(frame_list)
-            cv2.imshow("Person Recognizer", combined)
+            cv2.imshow(self.win_name, combined)
 
             if cv2.waitKey(1) & 0xFF == ord("q"):
                 self.running = False
